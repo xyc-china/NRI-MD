@@ -1,0 +1,10 @@
+{
+  "num_trajectories": 2,
+  "total_samples": 1365,
+  "num_atoms": 77,
+  "timesteps": 20,
+  "selection": "protein and name CA",
+  "stride": 2,
+  "aligned": false,
+  "centered": true
+}
