@@ -107,56 +107,33 @@ class TrajectoryReader:
             yield from self._read_mdanalysis_chunked(trajectory_file)
     
     def _read_pdb_chunked(self, pdb_file: str) -> Iterator[Tuple[np.ndarray, Dict[str, Any]]]:
-        """Read PDB file in chunks."""
-        coordinates = []
-        frame_count = 0
+        """Read PDB file in chunks using optimized reader."""
+        from .fast_pdb_reader import FastPDBReader
         
-        with open(pdb_file, 'r') as f:
-            current_frame = []
-            
-            for line in f:
-                if line.startswith('ATOM'):
-                    # Parse atom line
-                    if self.selection == "protein and name CA" and line[12:16].strip() != 'CA':
-                        continue
-                    
-                    x = float(line[30:38])
-                    y = float(line[38:46]) 
-                    z = float(line[46:54])
-                    current_frame.append([x, y, z])
-                    
-                elif line.startswith('ENDMDL') or line.startswith('END'):
-                    if current_frame:
-                        coordinates.append(current_frame)
-                        frame_count += 1
-                        current_frame = []
-                        
-                        # Yield chunk when it reaches chunk_size
-                        if len(coordinates) >= self.chunk_size:
-                            chunk_coords = np.array(coordinates)
-                            metadata = {
-                                'num_frames': len(coordinates),
-                                'num_atoms': chunk_coords.shape[1],
-                                'frame_start': frame_count - len(coordinates),
-                                'frame_end': frame_count - 1
-                            }
-                            yield chunk_coords, metadata
-                            coordinates = []
-            
-            # Handle remaining frames
-            if current_frame:
-                coordinates.append(current_frame)
-                frame_count += 1
-            
-            if coordinates:
-                chunk_coords = np.array(coordinates)
-                metadata = {
-                    'num_frames': len(coordinates),
-                    'num_atoms': chunk_coords.shape[1],
-                    'frame_start': frame_count - len(coordinates),
-                    'frame_end': frame_count - 1
-                }
-                yield chunk_coords, metadata
+        # Use the fast PDB reader
+        fast_reader = FastPDBReader(
+            selection=self.selection,
+            chunk_size=self.chunk_size,
+            buffer_size=8192 * 32  # Larger buffer for better performance
+        )
+        
+        # Check file size to choose optimal reading method
+        file_size = os.path.getsize(pdb_file)
+        
+        if file_size > 100 * 1024**2:  # > 100MB
+            print(f"Large PDB file detected ({file_size / 1024**2:.1f} MB), using optimized reader...")
+            yield from fast_reader.read_trajectory_fast(pdb_file)
+        elif file_size < 500 * 1024**2:  # < 500MB, try vectorized
+            print(f"Medium PDB file ({file_size / 1024**2:.1f} MB), trying vectorized reader...")
+            try:
+                yield from fast_reader.read_trajectory_vectorized(pdb_file)
+            except Exception as e:
+                print(f"Vectorized reader failed ({e}), falling back to fast reader...")
+                yield from fast_reader.read_trajectory_fast(pdb_file)
+        else:
+            # Very large files, use chunked reading
+            print(f"Very large PDB file ({file_size / 1024**2:.1f} MB), using chunked reader...")
+            yield from fast_reader.read_trajectory_fast(pdb_file)
     
     def _read_mdanalysis_chunked(self, trajectory_file: str) -> Iterator[Tuple[np.ndarray, Dict[str, Any]]]:
         """Read trajectory using MDAnalysis in chunks."""

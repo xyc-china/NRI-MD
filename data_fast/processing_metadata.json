@@ -1,0 +1,10 @@
+{
+  "num_files": 2,
+  "total_samples": 2982,
+  "num_atoms": 77,
+  "timesteps": 20,
+  "selection": "protein and name CA",
+  "stride": 1,
+  "processing_time": 0.9444785118103027,
+  "samples_per_second": 3157.2978767768204
+}
